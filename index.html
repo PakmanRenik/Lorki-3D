@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b4353">
+<title>3D: Монтаж лотков Промрукав (АПС и СОУЭ)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #eef2f5;
+    color: #1a252f;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none; /* Prevents Telegram WebView pull-to-refresh & page scroll */
+  }
+
+  /* Telegram: leave room for native close/expand buttons */
+  /* Offset only on touch clients (Desktop opens a separate window with no overlay buttons) */
+  @media (pointer: coarse) {
+    html.in-telegram .top-bar {
+      top: calc(max(10px, env(safe-area-inset-top)) + 46px);
+    }
+  }
+  /* Desktop: keep panels compact, dock stays centered */
+  @media (pointer: fine) and (min-width: 601px) {
+    .bottom-dock { max-width: 560px; }
+    .title-pill h1 { font-size: 14px; }
+  }
+
+  /* Compact Mobile Top Bar */
+  .top-bar {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .title-pill {
+    pointer-events: auto;
+    background: rgba(27, 67, 83, 0.92);
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 10px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    min-width: 0;
+    flex: 1;
+    max-width: 420px;
+  }
+  .title-pill h1 {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title-pill p {
+    font-size: 10.5px;
+    color: #cfe3eb;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  .spec-open-btn {
+    pointer-events: auto;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(27, 67, 83, 0.92);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.16);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .spec-open-btn:active { transform: scale(0.96); }
+
+  /* Tap-to-inspect Floating Card */
+  #inspect-toast {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(122px + env(safe-area-inset-bottom));
+    z-index: 26;
+    max-width: 460px;
+    margin: 0 auto;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1.5px solid #1b4353;
+    border-radius: 10px;
+    padding: 9px 12px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+    display: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    backdrop-filter: blur(8px);
+  }
+  #inspect-toast.visible { display: flex; }
+  .inspect-code {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #1b4353;
+  }
+  .inspect-text {
+    font-size: 11.5px;
+    color: #2d3e46;
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .inspect-close {
+    border: none;
+    background: #e6eff2;
+    color: #1b4353;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Bottom Mobile Dock */
+  .bottom-dock {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    z-index: 25;
+    max-width: 520px;
+    margin: 0 auto;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #c6d4db;
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .dock-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  button.dock-btn {
+    min-height: 38px;
+    border: 1px solid #bfd0d8;
+    background: #f4f8fa;
+    color: #1b4353;
+    font-size: 11.5px;
+    font-weight: 700;
+    border-radius: 8px;
+    padding: 4px 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.15;
+    transition: background 0.12s, color 0.12s;
+  }
+  button.dock-btn:active { transform: scale(0.96); }
+  button.dock-btn.active {
+    background: #1b4353;
+    color: #fff;
+    border-color: #1b4353;
+  }
+  button.dock-btn.warn-active {
+    background: #c25e00;
+    color: #fff;
+    border-color: #c25e00;
+  }
+
+  /* Bottom Sheet for Specification */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 28, 36, 0.45);
+    z-index: 40;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .spec-sheet {
+    width: 100%;
+    max-width: 540px;
+    max-height: 78dvh;
+    background: #fff;
+    border-radius: 16px 16px 0 0;
+    padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -6px 28px rgba(0,0,0,0.22);
+  }
+  .sheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid #dce6eb;
+    margin-bottom: 8px;
+  }
+  .sheet-header h2 {
+    font-size: 14px;
+    color: #1b4353;
+  }
+  .sheet-close {
+    border: none;
+    background: #e6eff2;
+    color: #1b4353;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .sheet-list {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: 12px;
+  }
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid #eef3f5;
+  }
+  .spec-row:last-child { border-bottom: none; }
+  .spec-code { font-weight: 800; color: #1b4353; white-space: nowrap; }
+  .spec-desc { color: #2d3e46; text-align: right; line-height: 1.3; }
+  .sheet-hint {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: #f4f8fa;
+    border-radius: 8px;
+    font-size: 11px;
+    color: #465a63;
+    line-height: 1.35;
+  }
+
+  /* 3D Overlay Labels */
+  #labels-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 10;
+  }
+  .callout-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.92);
+    border: 1.2px solid #1b4353;
+    border-radius: 4px;
+    padding: 2px 5px;
+    font-size: 10px;
+    line-height: 1.2;
+    color: #122630;
+    white-space: nowrap;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.14);
+  }
+  .callout-label b { color: #1b4353; }
+  .callout-label.dim-label {
+    background: rgba(255, 249, 230, 0.95);
+    border-color: #c25e00;
+    color: #7a3800;
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+  .callout-label.line-badge {
+    background: rgba(27, 67, 83, 0.92);
+    color: #fff;
+    border-color: #0e252e;
+    font-weight: 700;
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  #leader-svg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9;
+  }
+
+  #offline-warning {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #eef2f5;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+  }
+  #offline-warning .box {
+    background: #fff;
+    border: 1px solid #cbd6dc;
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 380px;
+  }
+</style>
+</head>
+<body>
+
+<div id="offline-warning">
+  <div class="box">
+    <h2 style="color:#1b4353;font-size:16px;margin-bottom:8px;">Нет загрузки 3D-движка</h2>
+    <p style="font-size:13px;color:#44555e;line-height:1.45;">
+      Для показа 3D-модели нужен доступ в интернет (подгружается Three.js). Если файл открыт как вложение в Telegram на iOS, откройте его по веб-ссылке.
+    </p>
+  </div>
+</div>
+
+<div id="canvas-container"></div>
+<svg id="leader-svg"></svg>
+<div id="labels-layer"></div>
+
+<!-- Compact Top Bar -->
+<div class="top-bar">
+  <div class="title-pill">
+    <h1>Лотки АПС и СОУЭ (Промрукав)</h1>
+    <p>Нажмите на элемент для подсказки • Зазор 100 мм • Шаг ≤1200</p>
+  </div>
+  <button class="spec-open-btn" onclick="openSpec(true)">Состав</button>
+</div>
+
+<!-- Tap-to-inspect Toast -->
+<div id="inspect-toast">
+  <div>
+    <div class="inspect-code" id="inspect-code"></div>
+    <div class="inspect-text" id="inspect-text"></div>
+  </div>
+  <button class="inspect-close" onclick="hideInspect()">×</button>
+</div>
+
+<!-- Bottom Mobile Controls Dock -->
+<div class="bottom-dock">
+  <div class="dock-row">
+    <button class="dock-btn active" id="cam-iso" onclick="setCameraView('iso')">Изо</button>
+    <button class="dock-btn" id="cam-front" onclick="setCameraView('front')">Спереди</button>
+    <button class="dock-btn" id="cam-top" onclick="setCameraView('top')">Разрез А-А</button>
+    <button class="dock-btn" id="cam-side" onclick="setCameraView('side')">Вводы</button>
+  </div>
+  <div class="dock-row">
+    <button class="dock-btn active" id="btn-cover" onclick="cycleCoverMode()">Крышки: Прозр.</button>
+    <button class="dock-btn warn-active" id="btn-dims" onclick="toggleDimsBtn()">Размеры: Вкл</button>
+    <button class="dock-btn" id="btn-callouts" onclick="toggleCalloutsBtn()">Выноски: Выкл</button>
+    <button class="dock-btn" id="btn-wall" onclick="toggleWallBtn()">Стена: Норм</button>
+  </div>
+</div>
+
+<!-- Specification Bottom Sheet -->
+<div class="sheet-backdrop" id="spec-backdrop" onclick="if(event.target===this) openSpec(false)">
+  <div class="spec-sheet">
+    <div class="sheet-header">
+      <h2>Состав узла (Спец. 2024-15249, без запаса)</h2>
+      <button class="sheet-close" onclick="openSpec(false)">Закрыть</button>
+    </div>
+    <div class="sheet-list">
+      <div class="spec-row"><span class="spec-code">PR16.0054</span><span class="spec-desc">Лоток АПС 200×100 (неперф., слева)</span></div>
+      <div class="spec-row"><span class="spec-code">PR16.0092</span><span class="spec-desc">Крышка лотка АПС 200</span></div>
+      <div class="spec-row"><span class="spec-code">PR16.0612</span><span class="spec-desc">Разделитель 100 по центру АПС (шаг 750 мм)</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.2464</span><span class="spec-desc">Крепление стеновое 200 (шаг ≤ 1200 мм)</span></div>
+      <div class="spec-row"><span class="spec-code">PR16.0046</span><span class="spec-desc">Лоток СОУЭ 100×50 (неперф., справа)</span></div>
+      <div class="spec-row"><span class="spec-code">PR16.0561</span><span class="spec-desc">Крышка лотка СОУЭ 100</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.2462</span><span class="spec-desc">Крепление стеновое 100 (шаг ≤ 1200 мм)</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.2349</span><span class="spec-desc">Анкер М8/10×50 (2 шт. на кронштейн)</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.2408</span><span class="spec-desc">Винт М6×10 + гайка (2/лоток; стык: 4 АПС, 2 СОУЭ)</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.2525</span><span class="spec-desc">Винт М5×8 (эл. контакт крышек)</span></div>
+      <div class="spec-row"><span class="spec-code">PR08.3269</span><span class="spec-desc">Муфта ВМ-ГТ-20 Ø20 (АПС с 2 сторон, СОУЭ справа)</span></div>
+    </div>
+    <div class="sheet-hint">
+      <b>Управление на телефоне:</b> 1 палец — вращение • 2 пальца — масштаб и сдвиг • Нажатие на любую деталь — показать артикул и требования к монтажу.
+    </div>
+  </div>
+</div>
+
+<!-- Telegram Mini App SDK -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<!-- Three.js r128 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+// --- Telegram Mini App bootstrap ---
+(function initTelegram() {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg) return;
+  try {
+    tg.ready();
+    tg.expand();
+    if (tg.setHeaderColor) tg.setHeaderColor('#1b4353');
+    if (tg.setBackgroundColor) tg.setBackgroundColor('#eef2f5');
+    tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+  } catch (e) { /* ignore outside Telegram */ }
+
+  // Shift top UI down below Telegram's native close/expand buttons
+  document.documentElement.classList.add('in-telegram');
+  const p = (tg.platform || '').toLowerCase();
+  if (p === 'android' || p === 'ios') document.documentElement.classList.add('tg-touch');
+})();
+
+function openSpec(show) {
+  document.getElementById('spec-backdrop').classList.toggle('open', show);
+}
+function hideInspect() {
+  document.getElementById('inspect-toast').classList.remove('visible');
+}
+
+if (typeof THREE === 'undefined') {
+  document.getElementById('offline-warning').style.display = 'flex';
+} else {
+  initMobileScene();
+}
+
+function initMobileScene() {
+  const container = document.getElementById('canvas-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef2f5);
+
+  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 10, 20000);
+
+  // Adaptive distance for portrait smartphones vs desktop
+  function getZoomFactor() {
+    const aspect = window.innerWidth / window.innerHeight;
+    return aspect < 1 ? Math.min(1.65, 1.05 / aspect) : 1.0;
+  }
+
+  const zf0 = getZoomFactor();
+  camera.position.set(760 * zf0, 420 * zf0, 1680 * zf0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.rotateSpeed = 0.85;
+  controls.target.set(-30, -30, 50);
+  controls.minDistance = 260;
+  controls.maxDistance = 5200;
+  controls.touches = {
+    ONE: THREE.TOUCH.ROTATE,
+    TWO: THREE.TOUCH.DOLLY_PAN
+  };
+
+  // Lighting
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xb8c6cf, 0.9);
+  hemiLight.position.set(0, 2000, 1000);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.82);
+  dirLight.position.set(850, 1300, 1550);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  const d = 1400;
+  dirLight.shadow.camera.left = -d;
+  dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d;
+  dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0xdceeff, 0.42);
+  fillLight.position.set(-950, -350, 900);
+  scene.add(fillLight);
+
+  // Concrete Texture
+  function createConcreteTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c9ced1';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 6000; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const v = 175 + Math.floor(Math.random() * 48);
+      ctx.fillStyle = `rgb(${v},${v+2},${v+4})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 5);
+    return tex;
+  }
+
+  // Materials
+  const wallMat = new THREE.MeshStandardMaterial({ map: createConcreteTexture(), roughness: 0.92, metalness: 0.04 });
+  const traySteelMat = new THREE.MeshStandardMaterial({ color: 0xbcc4ca, roughness: 0.36, metalness: 0.68 });
+  const trayLowerMat = new THREE.MeshStandardMaterial({ color: 0xb1bac1, roughness: 0.38, metalness: 0.68 });
+  const dividerMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b0, roughness: 0.34, metalness: 0.72 });
+  const bracketMat = new THREE.MeshStandardMaterial({ color: 0x8996a0, roughness: 0.42, metalness: 0.72 });
+  const coverSolidMat = new THREE.MeshStandardMaterial({ color: 0xd0d7dc, roughness: 0.30, metalness: 0.65 });
+  const coverTransMat = new THREE.MeshStandardMaterial({ color: 0x7eb6d4, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.30, depthWrite: false });
+  const zincFastenerMat = new THREE.MeshStandardMaterial({ color: 0xe2b94e, roughness: 0.28, metalness: 0.82 });
+  const coverScrewMat = new THREE.MeshStandardMaterial({ color: 0xd9534f, roughness: 0.32, metalness: 0.7 });
+  const anchorMat = new THREE.MeshStandardMaterial({ color: 0x4b748a, roughness: 0.3, metalness: 0.85 });
+  const glandMat = new THREE.MeshStandardMaterial({ color: 0x3b444b, roughness: 0.55, metalness: 0.25 });
+  const conduitMat = new THREE.MeshStandardMaterial({ color: 0x626d75, roughness: 0.65, metalness: 0.15 });
+  const edgeLineMat = new THREE.LineBasicMaterial({ color: 0x45535c, transparent: true, opacity: 0.42 });
+
+  const pickables = [];
+  function tagPickable(obj, code, desc) {
+    obj.traverse(child => {
+      if (child.isMesh) {
+        child.userData.inspect = { code, desc };
+        pickables.push(child);
+      }
+    });
+  }
+  function addEdges(mesh) {
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 35), edgeLineMat));
+  }
+
+  // 1. Concrete wall
+  const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(1120, 2240, 160), wallMat);
+  wallMesh.position.set(-40, 0, -80);
+  wallMesh.receiveShadow = true;
+  addEdges(wallMesh);
+  scene.add(wallMesh);
+
+  // 2. Brackets & Anchors
+  const TIER_Y = [600, -600];
+  const STANDOFF = 36;
+
+  function createBracket(centerX, y, innerWidth, code, title) {
+    const grp = new THREE.Group();
+    const earLen = 36, legRise = STANDOFF, h = 50, t = 3;
+    const halfIn = innerWidth / 2 + 6;
+    const halfOut = halfIn + earLen;
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfOut, 0); shape.lineTo(-halfIn, 0); shape.lineTo(-halfIn, legRise - t);
+    shape.lineTo(halfIn, legRise - t); shape.lineTo(halfIn, 0); shape.lineTo(halfOut, 0);
+    shape.lineTo(halfOut, t); shape.lineTo(halfIn + t, t); shape.lineTo(halfIn + t, legRise);
+    shape.lineTo(-halfIn - t, legRise); shape.lineTo(-halfIn - t, t); shape.lineTo(-halfOut, t);
+    shape.closePath();
+
+    const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+    extrudeGeo.rotateX(Math.PI / 2);
+    const mesh = new THREE.Mesh(extrudeGeo, bracketMat);
+    mesh.position.set(centerX, y + h / 2, 0);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    addEdges(mesh);
+    tagPickable(mesh, code, title);
+    grp.add(mesh);
+
+    const anchorOffsets = [-(halfIn + earLen / 2 + 2), (halfIn + earLen / 2 + 2)];
+    anchorOffsets.forEach(dx => {
+      const aGrp = new THREE.Group();
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 50, 10), anchorMat);
+      sleeve.rotation.x = Math.PI / 2; sleeve.position.z = -25;
+      const stud = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 16, 10), anchorMat);
+      stud.rotation.x = Math.PI / 2; stud.position.z = 8;
+      const washer = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 2, 12), anchorMat);
+      washer.rotation.x = Math.PI / 2; washer.position.z = t + 1;
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 6.5, 6), anchorMat);
+      nut.rotation.x = Math.PI / 2; nut.position.z = t + 5.2;
+      aGrp.add(sleeve, stud, washer, nut);
+      aGrp.position.set(centerX + dx, y, 0);
+      tagPickable(aGrp, 'PR08.2349', 'Анкерный болт с гайкой М8/10×50 ОКЛ-ПР — 2 шт. на кронштейн (слева и справа).');
+      grp.add(aGrp);
+    });
+    scene.add(grp);
+  }
+
+  TIER_Y.forEach(y => {
+    createBracket(-150, y, 200, 'PR08.2464', 'Крепление стеновое-напольное 200 (линия АПС). Шаг по вертикали ≤ 1200 мм, в один уровень с СОУЭ.');
+    createBracket(100,  y, 100, 'PR08.2462', 'Крепление стеновое-напольное 100 (линия СОУЭ). Шаг по вертикали ≤ 1200 мм, в один уровень с АПС.');
+  });
+
+  // Fastener helper
+  function createPR082408(x, y, z, axisMode, note) {
+    const g = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.SphereGeometry(5.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), zincFastenerMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 12, 8), zincFastenerMat);
+    shaft.position.y = -6;
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 1.5, 12), zincFastenerMat);
+    flange.position.y = -5;
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 5, 6), zincFastenerMat);
+    nut.position.y = -8;
+    g.add(head, shaft, flange, nut);
+
+    if (axisMode === 'z') g.rotation.x = Math.PI / 2;
+    else if (axisMode === 'x-left') g.rotation.z = -Math.PI / 2;
+    else if (axisMode === 'x-right') g.rotation.z = Math.PI / 2;
+
+    g.position.set(x, y, z);
+    tagPickable(g, 'PR08.2408', note);
+    scene.add(g);
+  }
+
+  // 3. Cable Trays
+  function createTraySection(centerX, yBottom, yTop, width, depth, thickness, mat, expandLap, code, desc) {
+    const h = yTop - yBottom, yMid = (yBottom + yTop) / 2;
+    const w = width + expandLap, d = depth + expandLap / 2, t = thickness;
+    const zBase = STANDOFF - expandLap / 2;
+
+    const grp = new THREE.Group();
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, h, t), mat);
+    bottom.position.set(centerX, yMid, zBase + t / 2);
+    bottom.castShadow = true; bottom.receiveShadow = true;
+    addEdges(bottom); grp.add(bottom);
+
+    const leftW = new THREE.Mesh(new THREE.BoxGeometry(t, h, d), mat);
+    leftW.position.set(centerX - w / 2 + t / 2, yMid, zBase + d / 2);
+    leftW.castShadow = true; leftW.receiveShadow = true;
+    addEdges(leftW); grp.add(leftW);
+
+    const rightW = new THREE.Mesh(new THREE.BoxGeometry(t, h, d), mat);
+    rightW.position.set(centerX + w / 2 - t / 2, yMid, zBase + d / 2);
+    rightW.castShadow = true; rightW.receiveShadow = true;
+    addEdges(rightW); grp.add(rightW);
+
+    const lipW = 7;
+    const lipL = new THREE.Mesh(new THREE.BoxGeometry(lipW, h, t), mat);
+    lipL.position.set(centerX - w / 2 + lipW / 2, yMid, zBase + d - t / 2);
+    const lipR = new THREE.Mesh(new THREE.BoxGeometry(lipW, h, t), mat);
+    lipR.position.set(centerX + w / 2 - lipW / 2, yMid, zBase + d - t / 2);
+    grp.add(lipL, lipR);
+
+    tagPickable(grp, code, desc);
+    scene.add(grp);
+  }
+
+  createTraySection(-150, 0, 1000, 200, 100, 1.5, traySteelMat, 0, 'PR16.0054', 'Лоток неперфорированный 200×100×3000 (0,8 мм) — линия АПС (слева). Зазор до СОУЭ — 100 мм.');
+  createTraySection(-150, -1000, 35, 200, 100, 1.5, trayLowerMat, 3.2, 'PR16.0054', 'Лоток неперфорированный 200×100×3000 (0,8 мм) — линия АПС. Телескопический стык на 4 компл. PR08.2408.');
+
+  createTraySection(100, 0, 1000, 100, 50, 1.4, traySteelMat, 0, 'PR16.0046', 'Лоток неперфорированный Стандарт 100×50×3000 (0,7 мм) — линия СОУЭ (справа), без разделителя.');
+  createTraySection(100, -1000, 35, 100, 50, 1.4, trayLowerMat, 3.0, 'PR16.0046', 'Лоток неперфорированный 100×50×3000 — линия СОУЭ. Телескопический стык на 2 компл. PR08.2408.');
+
+  TIER_Y.forEach(y => {
+    createPR082408(-205, y, STANDOFF + 2, 'z', 'Винт М6×10 + гайка М6 — крепление лотка АПС к PR08.2464 сверлением в 2 точках (головкой внутрь).');
+    createPR082408(-95,  y, STANDOFF + 2, 'z', 'Винт М6×10 + гайка М6 — крепление лотка АПС к PR08.2464 сверлением в 2 точках (головкой внутрь).');
+    createPR082408(75,   y, STANDOFF + 2, 'z', 'Винт М6×10 + гайка М6 — крепление лотка СОУЭ к PR08.2462 сверлением в 2 точках (головкой внутрь).');
+    createPR082408(125,  y, STANDOFF + 2, 'z', 'Винт М6×10 + гайка М6 — крепление лотка СОУЭ к PR08.2462 сверлением в 2 точках (головкой внутрь).');
+  });
+
+  [STANDOFF + 28, STANDOFF + 74].forEach(zPos => {
+    createPR082408(-250, 17, zPos, 'x-left',  'Стык лотка АПС 200×100: 4 комплекта PR08.2408 (по 2 на каждый борт).');
+    createPR082408(-50,  17, zPos, 'x-right', 'Стык лотка АПС 200×100: 4 комплекта PR08.2408 (по 2 на каждый борт).');
+  });
+  createPR082408(50,  17, STANDOFF + 25, 'x-left',  'Стык лотка СОУЭ 100×50: 2 комплекта PR08.2408 (по 1 на каждый борт).');
+  createPR082408(150, 17, STANDOFF + 25, 'x-right', 'Стык лотка СОУЭ 100×50: 2 комплекта PR08.2408 (по 1 на каждый борт).');
+
+  // 4. Divider PR16.0612 in АПС
+  const divGrp = new THREE.Group();
+  const divWeb = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2000, 96), dividerMat);
+  divWeb.position.set(-150, 0, STANDOFF + 2 + 48);
+  addEdges(divWeb);
+  const divFlange = new THREE.Mesh(new THREE.BoxGeometry(22, 2000, 1.5), dividerMat);
+  divFlange.position.set(-150 + 11, 0, STANDOFF + 2.5);
+  divGrp.add(divWeb, divFlange);
+  tagPickable(divGrp, 'PR16.0612', 'Разделитель лотка 100×3000 — строго по центру лотка АПС (100+100 мм). Крепление сверлением PR08.2408 через 750 мм.');
+  scene.add(divGrp);
+
+  [-750, 0, 750].forEach(yPos => {
+    createPR082408(-150 + 11, yPos, STANDOFF + 3.5, 'z', 'Крепление разделителя PR16.0612 к дну лотка АПС сверлением, шаг 750 мм.');
+  });
+
+  // 5. Covers & M5x8 contact screws
+  const coverMeshes = [];
+  const coverGroup = new THREE.Group();
+
+  function createCover(centerX, yBottom, yTop, width, trayDepth, code, desc) {
+    const h = yTop - yBottom - 2, yMid = (yBottom + yTop) / 2;
+    const zFront = STANDOFF + trayDepth + 1.5, t = 1.5, lipD = 12;
+    const sub = new THREE.Group();
+    const topPlate = new THREE.Mesh(new THREE.BoxGeometry(width + 5, h, t), coverTransMat);
+    topPlate.position.set(centerX, yMid, zFront);
+    addEdges(topPlate);
+    const lipL = new THREE.Mesh(new THREE.BoxGeometry(t, h, lipD), coverTransMat);
+    lipL.position.set(centerX - (width + 5) / 2 + t / 2, yMid, zFront - lipD / 2);
+    const lipR = new THREE.Mesh(new THREE.BoxGeometry(t, h, lipD), coverTransMat);
+    lipR.position.set(centerX + (width + 5) / 2 - t / 2, yMid, zFront - lipD / 2);
+    sub.add(topPlate, lipL, lipR);
+    coverMeshes.push(topPlate, lipL, lipR);
+    tagPickable(sub, code, desc);
+    coverGroup.add(sub);
+  }
+
+  createCover(-150, 0, 1000, 200, 100, 'PR16.0092', 'Крышка лотка АПС 200×3000. Электрический контакт винтами М5×8 PR08.2525.');
+  createCover(-150, -1000, 0, 200, 100, 'PR16.0092', 'Крышка лотка АПС 200×3000. Электрический контакт винтами М5×8 PR08.2525.');
+  createCover(100, 0, 1000, 100, 50, 'PR16.0561', 'Крышка лотка СОУЭ 100×3000. Электрический контакт винтами М5×8 PR08.2525.');
+  createCover(100, -1000, 0, 100, 50, 'PR16.0561', 'Крышка лотка СОУЭ 100×3000. Электрический контакт винтами М5×8 PR08.2525.');
+
+  function addCoverScrew(x, y, z, side) {
+    const sc = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 4, 10), coverScrewMat);
+    sc.rotation.z = Math.PI / 2;
+    sc.position.set(x + (side === 'left' ? -2 : 2), y, z);
+    tagPickable(sc, 'PR08.2525', 'Винт М5×8 (DIN 6921) — для обеспечения электрического контакта крышек на стыке.');
+    coverGroup.add(sc);
+  }
+  addCoverScrew(-252.5, 12, STANDOFF + 96, 'left');
+  addCoverScrew(-47.5,  12, STANDOFF + 96, 'right');
+  addCoverScrew(47.5,   12, STANDOFF + 46, 'left');
+  addCoverScrew(152.5,  12, STANDOFF + 46, 'right');
+  scene.add(coverGroup);
+
+  // 6. Conduit entries Ø20 via PR08.3269 (ВМ-ГТ-20)
+  function createConduitEntry(wallX, y, z, dirX, curvePoints, desc) {
+    const grp = new THREE.Group();
+    const lockNut = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 6, 6), glandMat);
+    lockNut.rotation.z = Math.PI / 2; lockNut.position.set(wallX - dirX * 4, y, z);
+    const bodyHex = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 10, 6), glandMat);
+    bodyHex.rotation.z = Math.PI / 2; bodyHex.position.set(wallX + dirX * 6, y, z);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 14.5, 22, 12), glandMat);
+    collar.rotation.z = Math.PI / 2; collar.position.set(wallX + dirX * 21, y, z);
+    grp.add(lockNut, bodyHex, collar);
+
+    const curve = new THREE.CatmullRomCurve3(curvePoints);
+    const tubeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 10, 10, false), conduitMat);
+    grp.add(tubeMesh);
+
+    for (let i = 1; i < 20; i++) {
+      const t = i / 20;
+      const pt = curve.getPoint(t);
+      const tang = curve.getTangent(t);
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(10.4, 1.3, 5, 10), glandMat);
+      rib.position.copy(pt);
+      rib.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tang);
+      grp.add(rib);
+    }
+    tagPickable(grp, 'PR08.3269 (ВМ-ГТ-20)', desc);
+    scene.add(grp);
+  }
+
+  createConduitEntry(-250, -280, STANDOFF + 50, -1, [
+    new THREE.Vector3(-280, -280, STANDOFF + 50),
+    new THREE.Vector3(-345, -285, STANDOFF + 50),
+    new THREE.Vector3(-405, -340, STANDOFF + 50),
+    new THREE.Vector3(-435, -445, STANDOFF + 50)
+  ], 'Ввод гофротрубы Ø20 в левый отсек лотка АПС через боковую стенку.');
+
+  createConduitEntry(-50, -280, STANDOFF + 50, 1, [
+    new THREE.Vector3(-20, -280, STANDOFF + 50),
+    new THREE.Vector3(5,   -295, STANDOFF + 55),
+    new THREE.Vector3(12,  -365, STANDOFF + 60),
+    new THREE.Vector3(12,  -480, STANDOFF + 60)
+  ], 'Ввод гофротрубы Ø20 в правый отсек лотка АПС (за перегородкой) через боковую стенку.');
+
+  createConduitEntry(150, -280, STANDOFF + 25, 1, [
+    new THREE.Vector3(180, -280, STANDOFF + 25),
+    new THREE.Vector3(245, -285, STANDOFF + 25),
+    new THREE.Vector3(305, -340, STANDOFF + 25),
+    new THREE.Vector3(335, -445, STANDOFF + 25)
+  ], 'Ввод гофротрубы Ø20 в лоток СОУЭ через правую боковую стенку.');
+
+  // 7. 3D Dimension Lines
+  const dimGroup = new THREE.Group();
+  const dimLineMat = new THREE.LineBasicMaterial({ color: 0xc25e00 });
+  const dimConeMat = new THREE.MeshBasicMaterial({ color: 0xc25e00 });
+
+  function addDimensionLine(p1, p2, ext1Start, ext2Start) {
+    dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), dimLineMat));
+    if (ext1Start) dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([ext1Start, p1]), dimLineMat));
+    if (ext2Start) dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([ext2Start, p2]), dimLineMat));
+    const dir = new THREE.Vector3().subVectors(p2, p1).normalize();
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(6, 22, 8), dimConeMat);
+    c1.position.copy(p1).addScaledVector(dir, 11);
+    c1.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(6, 22, 8), dimConeMat);
+    c2.position.copy(p2).addScaledVector(dir, -11);
+    c2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    dimGroup.add(c1, c2);
+  }
+
+  addDimensionLine(
+    new THREE.Vector3(-50, 910, STANDOFF + 120), new THREE.Vector3(50, 910, STANDOFF + 120),
+    new THREE.Vector3(-50, 910, STANDOFF + 100), new THREE.Vector3(50, 910, STANDOFF + 50)
+  );
+  addDimensionLine(
+    new THREE.Vector3(260, -600, STANDOFF + 20), new THREE.Vector3(260, 600, STANDOFF + 20),
+    new THREE.Vector3(195, -600, STANDOFF + 10), new THREE.Vector3(195, 600, STANDOFF + 10)
+  );
+  addDimensionLine(
+    new THREE.Vector3(-320, 0, STANDOFF + 65), new THREE.Vector3(-320, 750, STANDOFF + 65),
+    new THREE.Vector3(-150, 0, STANDOFF + 20), new THREE.Vector3(-150, 750, STANDOFF + 20)
+  );
+  scene.add(dimGroup);
+
+  // 8. Annotations (Callouts OFF by default on mobile to keep screen clean)
+  const labelsLayer = document.getElementById('labels-layer');
+  const leaderSvg = document.getElementById('leader-svg');
+
+  const annotations = [
+    { type: 'badge', text: 'АПС (200×100)', anchor: new THREE.Vector3(-150, 1060, STANDOFF + 70), offset: [0, 0] },
+    { type: 'badge', text: 'СОУЭ (100×50)', anchor: new THREE.Vector3(100,  1060, STANDOFF + 40), offset: [0, 0] },
+    { type: 'dim', text: '100 мм', anchor: new THREE.Vector3(0, 910, STANDOFF + 120), offset: [0, -20] },
+    { type: 'dim', text: '≤ 1200 мм', anchor: new THREE.Vector3(260, 150, STANDOFF + 20), offset: [42, 0] },
+    { type: 'dim', text: '750 мм', anchor: new THREE.Vector3(-320, 375, STANDOFF + 65), offset: [-36, 0] },
+    { type: 'callout', text: '<b>PR16.0054</b>', anchor: new THREE.Vector3(-250, 780, STANDOFF + 50), offset: [-58, -8] },
+    { type: 'callout', text: '<b>PR16.0612</b> Разделитель', anchor: new THREE.Vector3(-150, 220, STANDOFF + 80), offset: [-78, -14] },
+    { type: 'callout', text: '<b>PR08.2464</b>', anchor: new THREE.Vector3(-285, 600, 20), offset: [-60, 10] },
+    { type: 'callout', text: '<b>PR08.2349</b> Анкер', anchor: new THREE.Vector3(-275, -600, 10), offset: [-68, 18] },
+    { type: 'callout', text: '<b>PR08.2408</b> Стык (4)', anchor: new THREE.Vector3(-250, 17, STANDOFF + 74), offset: [-72, 16] },
+    { type: 'callout', text: '<b>PR16.0046</b>', anchor: new THREE.Vector3(150, 780, STANDOFF + 25), offset: [58, -8] },
+    { type: 'callout', text: '<b>PR08.2462</b>', anchor: new THREE.Vector3(185, 600, 20), offset: [60, 10] },
+    { type: 'callout', text: '<b>PR08.2408</b> Стык (2)', anchor: new THREE.Vector3(150, 17, STANDOFF + 25), offset: [72, 14] },
+    { type: 'callout', text: '<b>PR08.2525</b> M5×8', anchor: new THREE.Vector3(153, 12, STANDOFF + 46), offset: [70, -22] },
+    { type: 'callout', text: '<b>PR08.3269</b> ВМ-ГТ-20', anchor: new THREE.Vector3(172, -280, STANDOFF + 25), offset: [72, 24] },
+    { type: 'callout', text: '<b>PR08.3269</b> АПС (2 стор.)', anchor: new THREE.Vector3(-272, -280, STANDOFF + 50), offset: [-78, 24] },
+  ];
+
+  let showDims = true;
+  let showCallouts = false;
+
+  annotations.forEach(item => {
+    const el = document.createElement('div');
+    el.className = 'callout-label' + (item.type === 'dim' ? ' dim-label' : '') + (item.type === 'badge' ? ' line-badge' : '');
+    el.innerHTML = item.text;
+    labelsLayer.appendChild(el);
+    item.el = el;
+
+    if (item.type === 'callout') {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('stroke', '#1b4353'); line.setAttribute('stroke-width', '1.1');
+      line.setAttribute('stroke-dasharray', '3,2');
+      leaderSvg.appendChild(line); item.svgLine = line;
+
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('r', '2.8'); dot.setAttribute('fill', '#1b4353');
+      leaderSvg.appendChild(dot); item.svgDot = dot;
+    }
+  });
+
+  function updateAnnotations() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const proj = new THREE.Vector3();
+    annotations.forEach(item => {
+      const visible = (item.type === 'dim' && showDims) || (item.type === 'callout' && showCallouts) || (item.type === 'badge');
+      if (!visible) {
+        item.el.style.display = 'none';
+        if (item.svgLine) item.svgLine.style.display = 'none';
+        if (item.svgDot) item.svgDot.style.display = 'none';
+        return;
+      }
+      proj.copy(item.anchor).project(camera);
+      if (proj.z > 1) {
+        item.el.style.display = 'none';
+        if (item.svgLine) item.svgLine.style.display = 'none';
+        if (item.svgDot) item.svgDot.style.display = 'none';
+        return;
+      }
+      const sx = (proj.x * 0.5 + 0.5) * w;
+      const sy = (-proj.y * 0.5 + 0.5) * h;
+      const lx = sx + item.offset[0];
+      const ly = sy + item.offset[1];
+      item.el.style.display = 'block';
+      item.el.style.left = lx + 'px';
+      item.el.style.top = ly + 'px';
+      if (item.svgLine) {
+        item.svgLine.style.display = 'block';
+        item.svgLine.setAttribute('x1', sx); item.svgLine.setAttribute('y1', sy);
+        item.svgLine.setAttribute('x2', lx); item.svgLine.setAttribute('y2', ly);
+        item.svgDot.style.display = 'block';
+        item.svgDot.setAttribute('cx', sx); item.svgDot.setAttribute('cy', sy);
+      }
+    });
+  }
+
+  // 9. Tap-to-Inspect Raycaster (distinguishes tap from drag)
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let downX = 0, downY = 0, downTime = 0;
+
+  renderer.domElement.addEventListener('pointerdown', e => {
+    downX = e.clientX; downY = e.clientY; downTime = Date.now();
+  });
+  renderer.domElement.addEventListener('pointerup', e => {
+    const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dist < 10 && Date.now() - downTime < 350) {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const visiblePickables = pickables.filter(m => m.visible && (!coverMeshes.includes(m) || coverGroup.visible));
+      const hits = raycaster.intersectObjects(visiblePickables, false);
+      if (hits.length > 0 && hits[0].object.userData.inspect) {
+        const info = hits[0].object.userData.inspect;
+        document.getElementById('inspect-code').textContent = info.code;
+        document.getElementById('inspect-text').textContent = info.desc;
+        document.getElementById('inspect-toast').classList.add('visible');
+      } else {
+        hideInspect();
+      }
+    }
+  });
+
+  // 10. Dock Controls
+  let animTargetPos = null, animTargetLook = null;
+
+  window.setCameraView = function(view) {
+    ['iso', 'front', 'top', 'side'].forEach(v => {
+      document.getElementById('cam-' + v).classList.toggle('active', v === view);
+    });
+    const zf = getZoomFactor();
+    if (view === 'iso') {
+      animTargetPos = new THREE.Vector3(760 * zf, 420 * zf, 1680 * zf);
+      animTargetLook = new THREE.Vector3(-30, -30, 50);
+    } else if (view === 'front') {
+      animTargetPos = new THREE.Vector3(-30, -30, 2350 * zf);
+      animTargetLook = new THREE.Vector3(-30, -30, 50);
+    } else if (view === 'top') {
+      animTargetPos = new THREE.Vector3(-40, 1450 * zf, 220 * zf);
+      animTargetLook = new THREE.Vector3(-40, 550, 60);
+    } else if (view === 'side') {
+      animTargetPos = new THREE.Vector3(-1550 * zf, -180, 420 * zf);
+      animTargetLook = new THREE.Vector3(-120, -220, 60);
+    }
+  };
+
+  let coverMode = 'trans'; // trans -> hide -> solid
+  window.cycleCoverMode = function() {
+    const btn = document.getElementById('btn-cover');
+    if (coverMode === 'trans') {
+      coverMode = 'hide';
+      coverGroup.visible = false;
+      btn.textContent = 'Крышки: Скрыты';
+      btn.classList.remove('active');
+    } else if (coverMode === 'hide') {
+      coverMode = 'solid';
+      coverGroup.visible = true;
+      coverMeshes.forEach(m => m.material = coverSolidMat);
+      btn.textContent = 'Крышки: Полн.';
+      btn.classList.add('active');
+    } else {
+      coverMode = 'trans';
+      coverGroup.visible = true;
+      coverMeshes.forEach(m => m.material = coverTransMat);
+      btn.textContent = 'Крышки: Прозр.';
+      btn.classList.add('active');
+    }
+  };
+
+  window.toggleDimsBtn = function() {
+    showDims = !showDims;
+    dimGroup.visible = showDims;
+    const btn = document.getElementById('btn-dims');
+    btn.textContent = showDims ? 'Размеры: Вкл' : 'Размеры: Выкл';
+    btn.classList.toggle('warn-active', showDims);
+  };
+
+  window.toggleCalloutsBtn = function() {
+    showCallouts = !showCallouts;
+    const btn = document.getElementById('btn-callouts');
+    btn.textContent = showCallouts ? 'Выноски: Вкл' : 'Выноски: Выкл';
+    btn.classList.toggle('active', showCallouts);
+  };
+
+  let wallTrans = false;
+  window.toggleWallBtn = function() {
+    wallTrans = !wallTrans;
+    wallMat.transparent = wallTrans;
+    wallMat.opacity = wallTrans ? 0.24 : 1.0;
+    wallMat.depthWrite = !wallTrans;
+    wallMat.needsUpdate = true;
+    const btn = document.getElementById('btn-wall');
+    btn.textContent = wallTrans ? 'Стена: Прозр.' : 'Стена: Норм';
+    btn.classList.toggle('active', wallTrans);
+  };
+
+  controls.addEventListener('start', () => { animTargetPos = null; animTargetLook = null; });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (animTargetPos && animTargetLook) {
+      camera.position.lerp(animTargetPos, 0.1);
+      controls.target.lerp(animTargetLook, 0.1);
+      if (camera.position.distanceTo(animTargetPos) < 2) {
+        animTargetPos = null; animTargetLook = null;
+      }
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    updateAnnotations();
+  }
+  animate();
+}
+</script>
+</body>
+</html>
